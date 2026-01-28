@@ -1,6 +1,10 @@
 # Player Tracker
 
-A Rust terminal UI application using Ratatui to track players and their numbers.
+A Rust terminal UI application using Ratatui to track a game of Catan. 
+You add the player, their starting cells and the dice during the game. 
+So now you can now finally complain and be salty with real data backing your harsh feelings!!
+
+![Alt text](images/screenshot.png)
 
 ## Features
 
