@@ -1,10 +1,6 @@
 # Player Tracker
 
-A Rust terminal UI application using Ratatui to track a game of Catan. 
-You add the player, their starting cells and the dice during the game. 
-So now you can now finally complain and be salty with real data backing your harsh feelings!!
-
-![Alt text](images/screenshot.png)
+A Rust terminal UI application using Ratatui to track players and their numbers.
 
 ## Features
 
@@ -17,6 +13,9 @@ So now you can now finally complain and be salty with real data backing your har
   - **X²**: Sum of (Observed - Expected)² for each player's cells
   - **Sum Expected**: Sum of expected values for each player's cells
 - **Game Mode**: Track dice rolls (2-12) with a live bar chart showing distribution
+  - **Virtual Dice Roller**: Press SPACE to roll two dice automatically
+  - **Visual Dice Display**: See ASCII art dice showing the last roll
+  - **Undo Feature**: Press 'b' to remove incorrect rolls from history
   - Automatic Y-axis scaling based on data
   - Chi-squared goodness-of-fit test comparing observed rolls to theoretical 2d6 distribution
   - Statistical significance indicators (p-values) to detect biased dice
@@ -60,10 +59,14 @@ So now you can now finally complain and be salty with real data backing your har
 ### Game Mode
 
 5. **Start Game Mode**: Press 'p' when viewing players to enter game mode
-6. **Track Dice Rolls**: Enter numbers 2-12 and press Enter to record each roll
+6. **Track Dice Rolls**: 
+   - **Press SPACE** to roll two virtual dice and automatically record the result
+   - OR manually enter numbers 2-12 and press Enter to record each roll
 7. **View Distribution**: See a bar chart showing how many times each number has been rolled
-8. **Save History**: Press 's' to export game history to CSV file
-9. **Exit Game Mode**: Press ESC to return to player view
+8. **Dice Visualization**: See two animated dice displaying the last roll and their sum
+9. **Undo Roll**: Press 'b' to remove the last roll from history
+10. **Save History**: Press 's' to export game history to CSV file
+11. **Exit Game Mode**: Press ESC to return to player view
 
 ### General
 

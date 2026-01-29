@@ -7,7 +7,7 @@ use crossterm::{
 };
 use ratatui::{
     backend::CrosstermBackend,
-    layout::{Constraint, Direction, Layout},
+    layout::{Constraint, Direction, Layout, Alignment},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{BarChart, Block, Borders, List, ListItem, Paragraph},
@@ -15,6 +15,7 @@ use ratatui::{
 };
 use std::{io::{self, Write}, ops::Index};
 use std::fs::File;
+use rand::Rng;
 
 use crate::probability_helper::{OCCURENCES, get_probability};
 
@@ -105,6 +106,7 @@ struct App {
     dice_counts: [u32; 11], // Index 0 = value 2, Index 10 = value 12
     game_history: Vec<GameHistoryEntry>,
     turn_number: u32,
+    last_dice: (u8, u8), // Store the last rolled dice values
 }
 
 #[derive(PartialEq)]
@@ -133,6 +135,7 @@ impl App {
             dice_counts: [0; 11],
             game_history: Vec::new(),
             turn_number: 0,
+            last_dice: (1, 1),
         }
     }
 
@@ -187,33 +190,57 @@ impl App {
         }
     }
 
+    fn roll_dice(&mut self) {
+        let mut rng = rand::thread_rng();
+        let die1 = rng.gen_range(1..=6);
+        let die2 = rng.gen_range(1..=6);
+        self.last_dice = (die1, die2);
+        
+        let sum = (die1 + die2) as u32;
+        self.add_dice_roll_value(sum);
+    }
+
     fn add_dice_roll(&mut self) {
         if let Ok(num) = self.input_buffer.parse::<u32>() {
             if num >= 2 && num <= 12 {
-                let index = (num - 2) as usize;
-                self.dice_counts[index] += 1;
-                self.turn_number += 1;
-                
-                // Record history entry
-                let total_rolls = self.total_rolls();
-                let player_stats: Vec<PlayerStats> = self.players.iter().map(|player| {
-                    PlayerStats {
-                        name: player.name.clone(),
-                        x_player: player.calculate_residual(&self.dice_counts, total_rolls),
-                        x_squared: player.calculated_partial_chi_squared(&self.dice_counts, total_rolls),
-                        sum_expected: player.sum_expected_cells(total_rolls),
-                    }
-                }).collect();
-
-                self.game_history.push(GameHistoryEntry {
-                    turn: self.turn_number,
-                    dice_roll: num,
-                    player_stats,
-                    total_rolls,
-                });
-
+                self.add_dice_roll_value(num);
                 self.input_buffer.clear();
             }
+        }
+    }
+
+    fn add_dice_roll_value(&mut self, num: u32) {
+        let index = (num - 2) as usize;
+        self.dice_counts[index] += 1;
+        self.turn_number += 1;
+        
+        // Record history entry
+        let total_rolls = self.total_rolls();
+        let player_stats: Vec<PlayerStats> = self.players.iter().map(|player| {
+            PlayerStats {
+                name: player.name.clone(),
+                x_player: player.calculate_residual(&self.dice_counts, total_rolls),
+                x_squared: player.calculated_partial_chi_squared(&self.dice_counts, total_rolls),
+                sum_expected: player.sum_expected_cells(total_rolls),
+            }
+        }).collect();
+
+        self.game_history.push(GameHistoryEntry {
+            turn: self.turn_number,
+            dice_roll: num,
+            player_stats,
+            total_rolls,
+        });
+    }
+
+    fn undo_last_roll(&mut self) {
+        if let Some(last_entry) = self.game_history.pop() {
+            // Remove the dice roll from counts
+            let index = (last_entry.dice_roll - 2) as usize;
+            if self.dice_counts[index] > 0 {
+                self.dice_counts[index] -= 1;
+            }
+            self.turn_number = self.turn_number.saturating_sub(1);
         }
     }
 
@@ -386,7 +413,7 @@ fn run_app<B: ratatui::backend::Backend>(
                             return Ok(());
                         }
                         KeyCode::Char('n') => {
-                            if app.players.len() < 4 {
+                            if app.players.len() < 6 {
                                 app.current_player = app.players.len();
                                 app.input_mode = InputMode::EnteringName;
                                 app.input_field = InputField::Name;
@@ -403,6 +430,10 @@ fn run_app<B: ratatui::backend::Backend>(
                         KeyCode::Enter => {
                             app.add_dice_roll();
                         }
+                        KeyCode::Char(' ') => {
+                            // Roll dice on spacebar
+                            app.roll_dice();
+                        }
                         KeyCode::Char(c) if c.is_ascii_digit() => {
                             app.input_buffer.push(c);
                         }
@@ -417,6 +448,10 @@ fn run_app<B: ratatui::backend::Backend>(
                                     // Could show an error message
                                 }
                             }
+                        }
+                        KeyCode::Char('b') if app.input_buffer.is_empty() => {
+                            // Undo last roll when 'b' is pressed and input buffer is empty
+                            app.undo_last_roll();
                         }
                         KeyCode::Backspace => {
                             app.input_buffer.pop();
@@ -434,9 +469,64 @@ fn run_app<B: ratatui::backend::Backend>(
     }
 }
 
+// Function to render a dice face
+fn render_dice(value: u8) -> Vec<Line<'static>> {
+    match value {
+        1 => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│         │"),
+            Line::from("│    ●    │"),
+            Line::from("│         │"),
+            Line::from("└─────────┘"),
+        ],
+        2 => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│  ●      │"),
+            Line::from("│         │"),
+            Line::from("│      ●  │"),
+            Line::from("└─────────┘"),
+        ],
+        3 => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│  ●      │"),
+            Line::from("│    ●    │"),
+            Line::from("│      ●  │"),
+            Line::from("└─────────┘"),
+        ],
+        4 => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│  ●   ●  │"),
+            Line::from("│         │"),
+            Line::from("│  ●   ●  │"),
+            Line::from("└─────────┘"),
+        ],
+        5 => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│  ●   ●  │"),
+            Line::from("│    ●    │"),
+            Line::from("│  ●   ●  │"),
+            Line::from("└─────────┘"),
+        ],
+        6 => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│  ●   ●  │"),
+            Line::from("│  ●   ●  │"),
+            Line::from("│  ●   ●  │"),
+            Line::from("└─────────┘"),
+        ],
+        _ => vec![
+            Line::from("┌─────────┐"),
+            Line::from("│    ?    │"),
+            Line::from("│         │"),
+            Line::from("│         │"),
+            Line::from("└─────────┘"),
+        ],
+    }
+}
+
 fn ui(f: &mut ratatui::Frame, app: &App) {
     if app.game_mode {
-        // Game mode layout - two columns
+        // Game mode layout - three columns
         let main_chunks = Layout::default()
             .direction(Direction::Vertical)
             .margin(2)
@@ -449,10 +539,14 @@ fn ui(f: &mut ratatui::Frame, app: &App) {
             .block(Block::default().borders(Borders::ALL));
         f.render_widget(title, main_chunks[0]);
 
-        // Split middle section into two columns
+        // Split middle section into three columns
         let columns = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(30), Constraint::Percentage(70)].as_ref())
+            .constraints([
+                Constraint::Percentage(25), // Players
+                Constraint::Percentage(50), // Bar chart
+                Constraint::Percentage(25), // Dice
+            ].as_ref())
             .split(main_chunks[1]);
 
         // Left column - Players list
@@ -515,7 +609,7 @@ fn ui(f: &mut ratatui::Frame, app: &App) {
             .block(Block::default().borders(Borders::ALL).title("Players"));
         f.render_widget(players_list, columns[0]);
 
-        // Right column - Bar chart for dice rolls (using BarChart for better readability)
+        // Middle column - Bar chart for dice rolls
         let data: Vec<(&str, u64)> = vec![
             ("2", app.dice_counts[0] as u64),
             ("3", app.dice_counts[1] as u64),
@@ -544,12 +638,49 @@ fn ui(f: &mut ratatui::Frame, app: &App) {
         
         f.render_widget(barchart, columns[1]);
 
+        // Right column - Dice display
+        let dice_area = columns[2];
+        
+        // Split dice area vertically for two dice
+        let dice_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(7),  // Die 1
+                Constraint::Length(1),  // Spacing
+                Constraint::Length(7),  // Die 2
+                Constraint::Min(1),     // Rest
+            ].as_ref())
+            .split(dice_area);
+
+        // Render first die
+        let die1_lines = render_dice(app.last_dice.0);
+        let die1 = Paragraph::new(die1_lines)
+            .style(Style::default().fg(Color::White))
+            .alignment(Alignment::Center)
+            .block(Block::default().borders(Borders::ALL).title("Die 1"));
+        f.render_widget(die1, dice_chunks[0]);
+
+        // Render second die
+        let die2_lines = render_dice(app.last_dice.1);
+        let die2 = Paragraph::new(die2_lines)
+            .style(Style::default().fg(Color::White))
+            .alignment(Alignment::Center)
+            .block(Block::default().borders(Borders::ALL).title("Die 2"));
+        f.render_widget(die2, dice_chunks[2]);
+
+        // Show sum
+        let sum = app.last_dice.0 + app.last_dice.1;
+        let sum_text = Paragraph::new(format!("Sum: {}", sum))
+            .style(Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))
+            .alignment(Alignment::Center);
+        f.render_widget(sum_text, dice_chunks[3]);
+
         // Input area with chi-squared test
         let chi_squared_info = app.chi_squared_p_value_approx()
             .unwrap_or_else(|| "Need 10+ rolls for χ² test".to_string());
         
         let input_text = format!(
-            "Enter dice roll (2-12): {} | Total rolls: {} | {} | Press 's' to save CSV",
+            "Enter: {} | Rolls: {} | {} | SPACE:roll 's':save 'b':undo",
             app.input_buffer,
             app.total_rolls(),
             chi_squared_info
